@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>logscope web – baca file log tanpa ribet</title>
+<meta name="claude:search" content="Alat web untuk membaca file log. Tempel teks log atau buka file, lalu saring berdasarkan level dan kata kunci, dan lihat ringkasan jumlah error. Berjalan sepenuhnya di browser. Mirip penampil log atau log analyzer sederhana.">
+<style>
+:root{
+  --bg:#f2f4f7; --card:#ffffff; --ink:#16202e; --muted:#5d6b7c; --line:#d9dfe7;
+  --accent:#0b6e75; --accent-ink:#ffffff;
+  --debug:#7b8794; --info:#2f6fbd; --warning:#c47f00; --error:#c62f3a; --critical:#8e1f6b;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#10161f; --card:#18212d; --ink:#e7ecf2; --muted:#9aa8b8; --line:#2b3745;
+    --accent:#4fc0c6; --accent-ink:#06282b;
+    --debug:#8f9bab; --info:#6fa8e8; --warning:#e3a33a; --error:#ef6a73; --critical:#d279b4;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10161f; --card:#18212d; --ink:#e7ecf2; --muted:#9aa8b8; --line:#2b3745;
+  --accent:#4fc0c6; --accent-ink:#06282b;
+  --debug:#8f9bab; --info:#6fa8e8; --warning:#e3a33a; --error:#ef6a73; --critical:#d279b4;
+  color-scheme:dark;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.5 "Avenir Next","Segoe UI",Roboto,system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.6rem;line-height:1.2;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+label{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px}
+textarea,input[type=search],select{
+  width:100%;font:inherit;color:var(--ink);background:var(--bg);
+  border:1px solid var(--line);border-radius:8px;padding:10px}
+textarea{min-height:140px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1 1 140px}
+button,.filebtn{
+  font:inherit;font-weight:600;border-radius:8px;padding:10px 14px;cursor:pointer;
+  border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:center}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.filebtn input{display:none}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.actions>*{flex:1 1 120px}
+.hint{color:var(--muted);font-size:.85rem;margin:8px 0 0}
+.total{font-size:2rem;font-weight:700;line-height:1}
+.total small{font-size:.9rem;font-weight:500;color:var(--muted)}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:12px 0 10px;background:var(--line)}
+.bar span{display:block;min-width:2px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.88rem}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.top{margin:14px 0 0;padding:0;list-style:none;font-size:.92rem}
+.top li{display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.top b{min-width:3.2em;color:var(--error)}
+.log{max-height:60vh;overflow:auto;padding:0}
+.ln{display:block;padding:7px 12px 7px 10px;border-left:4px solid var(--debug);
+  border-bottom:1px solid var(--line);font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;
+  word-break:break-word}
+.ln time{color:var(--muted);margin-right:8px}
+.ln b{margin-right:8px;font-weight:700}
+.ln.DEBUG{border-left-color:var(--debug)} .ln.INFO{border-left-color:var(--info)}
+.ln.WARNING{border-left-color:var(--warning)} .ln.ERROR{border-left-color:var(--error)}
+.ln.CRITICAL{border-left-color:var(--critical)}
+.ln.DEBUG b{color:var(--debug)} .ln.INFO b{color:var(--info)} .ln.WARNING b{color:var(--warning)}
+.ln.ERROR b{color:var(--error)} .ln.CRITICAL b{color:var(--critical)}
+.empty{padding:18px;color:var(--muted)}
+.err{color:var(--error);font-weight:600;margin:8px 0 0}
+mark{background:color-mix(in srgb,var(--warning) 35%,transparent);color:inherit;border-radius:3px}
+</style>
+</head>
+<body>
+<main>
+  <h1>logscope</h1>
+  <p class="sub">Tempel isi file log atau buka filenya. Hasil langsung tersaring dan teringkas. Data tidak dikirim ke mana pun.</p>
+
+  <section class="card">
+    <label for="input">Isi log</label>
+    <textarea id="input" placeholder="2026-12-14 10:01:00 ERROR Database timeout" spellcheck="false"></textarea>
+    <div class="actions">
+      <label class="filebtn" style="margin:0">Buka file<input type="file" id="file" accept=".log,.txt,text/plain"></label>
+      <button id="sample" type="button">Pakai contoh</button>
+      <button id="clear" type="button">Hapus</button>
+    </div>
+    <p class="hint">Format yang dibaca: <code>2026-12-14 10:01:00 ERROR pesan</code>. Level boleh diberi kurung siku.</p>
+    <p class="err" id="msg" role="status"></p>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <div>
+        <label for="level">Tampilkan mulai level</label>
+        <select id="level">
+          <option value="DEBUG">Semua</option>
+          <option value="INFO">INFO ke atas</option>
+          <option value="WARNING">WARNING ke atas</option>
+          <option value="ERROR">ERROR ke atas</option>
+          <option value="CRITICAL">CRITICAL saja</option>
+        </select>
+      </div>
+      <div>
+        <label for="q">Cari kata</label>
+        <input id="q" type="search" placeholder="mis. timeout|refused" autocomplete="off">
+      </div>
+    </div>
+    <p class="hint">Pencarian memakai regex dan tidak membedakan huruf besar/kecil.</p>
+  </section>
+
+  <section class="card" id="summary" hidden>
+    <div class="total"><span id="total">0</span> <small>baris cocok</small></div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+    <div class="legend" id="legend"></div>
+    <ul class="top" id="top"></ul>
+  </section>
+
+  <section class="card log" id="logcard" hidden><div id="log"></div></section>
+</main>
+
+<script>
+(function(){
+  var LEVELS=["DEBUG","INFO","WARNING","ERROR","CRITICAL"];
+  var COLORS={DEBUG:"var(--debug)",INFO:"var(--info)",WARNING:"var(--warning)",ERROR:"var(--error)",CRITICAL:"var(--critical)"};
+  var LINE=/^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)\s+\[?(DEBUG|INFO|WARN|WARNING|ERROR|CRITICAL)\]?\s+(.*)$/i;
+  var SAMPLE=[
+    "2026-12-14 10:00:00 INFO Server started on port 8080",
+    "2026-12-14 10:00:05 [WARN] Disk usage at 85%",
+    "2026-12-14 10:01:00 ERROR Database timeout",
+    "2026-12-14 10:01:30 INFO Request GET /api/users 200",
+    "2026-12-14 10:02:00 ERROR Database timeout",
+    "2026-12-14 10:02:10 DEBUG Cache miss for key user:42",
+    "2026-12-14 10:03:00 CRITICAL Out of memory",
+    "2026-12-14 10:03:20 ERROR Connection refused by payment-service"
+  ].join("\n");
+  var $=function(id){return document.getElementById(id)};
+
+  function parse(text){
+    var out=[];
+    text.split(/\r?\n/).forEach(function(line){
+      var m=LINE.exec(line.trim());
+      if(!m)return;
+      var lv=m[2].toUpperCase(); if(lv==="WARN")lv="WARNING";
+      out.push({ts:m[1],level:lv,msg:m[3]});
+    });
+    return out;
+  }
+
+  function el(tag,cls,text){
+    var e=document.createElement(tag);
+    if(cls)e.className=cls;
+    if(text!=null)e.textContent=text;
+    return e;
+  }
+
+  function render(){
+    var text=$("input").value, msg=$("msg");
+    msg.textContent="";
+    var entries=parse(text);
+    $("summary").hidden=$("logcard").hidden=!text.trim();
+    if(!text.trim())return;
+
+    var re=null, q=$("q").value;
+    if(q){
+      try{re=new RegExp(q,"i")}
+      catch(e){msg.textContent="Pola pencarian tidak valid: "+e.message; re=null;}
+    }
+    var min=LEVELS.indexOf($("level").value);
+    var shown=entries.filter(function(e){
+      return LEVELS.indexOf(e.level)>=min && (!re||re.test(e.msg));
+    });
+
+    // summary
+    $("total").textContent=shown.length;
+    var counts={}; LEVELS.forEach(function(l){counts[l]=0});
+    var errs={};
+    shown.forEach(function(e){
+      counts[e.level]++;
+      if(LEVELS.indexOf(e.level)>=3) errs[e.msg]=(errs[e.msg]||0)+1;
+    });
+    var bar=$("bar"), legend=$("legend"), top=$("top");
+    bar.textContent=legend.textContent=top.textContent="";
+    LEVELS.forEach(function(l){
+      if(!counts[l])return;
+      var s=el("span"); s.style.flex=counts[l]; s.style.background=COLORS[l]; bar.appendChild(s);
+      var item=el("span"); var dot=el("i"); dot.style.background=COLORS[l];
+      item.appendChild(dot); item.appendChild(document.createTextNode(l+" "+counts[l]));
+      legend.appendChild(item);
+    });
+    Object.keys(errs).map(function(k){return [k,errs[k]]})
+      .sort(function(a,b){return b[1]-a[1]}).slice(0,5)
+      .forEach(function(p){
+        var li=el("li"); li.appendChild(el("b",null,p[1]+"×")); li.appendChild(el("span",null,p[0]));
+        top.appendChild(li);
+      });
+
+    // lines
+    var log=$("log"); log.textContent="";
+    if(!shown.length){
+      log.appendChild(el("div","empty", entries.length
+        ? "Tidak ada baris yang cocok. Turunkan level atau ubah kata pencarian."
+        : "Tidak ada baris yang dikenali. Pastikan formatnya: 2026-12-14 10:01:00 ERROR pesan"));
+      return;
+    }
+    var frag=document.createDocumentFragment();
+    shown.slice(0,2000).forEach(function(e){
+      var d=el("div","ln "+e.level);
+      d.appendChild(el("time",null,e.ts)); d.appendChild(el("b",null,e.level));
+      d.appendChild(document.createTextNode(e.msg));
+      frag.appendChild(d);
+    });
+    log.appendChild(frag);
+    if(shown.length>2000) log.appendChild(el("div","empty","Menampilkan 2000 baris pertama dari "+shown.length+". Persempit filter untuk melihat sisanya."));
+  }
+
+  ["input","level","q"].forEach(function(id){$(id).addEventListener("input",render)});
+  $("sample").addEventListener("click",function(){$("input").value=SAMPLE;render()});
+  $("clear").addEventListener("click",function(){$("input").value="";$("q").value="";render()});
+  $("file").addEventListener("change",function(ev){
+    var f=ev.target.files[0]; if(!f)return;
+    var r=new FileReader();
+    r.onload=function(){$("input").value=String(r.result);render()};
+    r.onerror=function(){$("msg").textContent="File tidak bisa dibaca."};
+    r.readAsText(f);
+  });
+  render();
+})();
+</script>
+</body>
+</html>
